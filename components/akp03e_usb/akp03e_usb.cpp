@@ -1,3 +1,4 @@
+#include "diagnostics.hpp"
 #include "akp03e_usb.hpp"
 
 #include <cstring>
@@ -49,6 +50,7 @@ void Akp03eUsb::daemon_task() {
     ESP_ERROR_CHECK(usb_host_install(&config));
     xEventGroupSetBits(host_events_, kHostReadyBit);
     ESP_LOGI(kTag, "USB Host installed");
+    diag::update(diag::usb, "waiting for AKP03E");
 
     while (true) {
         std::uint32_t flags = 0;
@@ -232,6 +234,7 @@ bool Akp03eUsb::open_device(std::uint8_t address) {
         ESP_LOGW(kTag, "malformed USB configuration descriptor");
     }
     if (!scan.selected) {
+        diag::update(diag::usb, "no usable HID interface");
         ESP_LOGE(kTag, "AKP03E found, but no usable HID interface was found");
         close_device_cleanly();
         return false;
@@ -241,6 +244,7 @@ bool Akp03eUsb::open_device(std::uint8_t address) {
     const auto claim_result = usb_host_interface_claim(
         client_handle_, device_handle_, interface_.number, interface_.alternate);
     if (claim_result != ESP_OK) {
+        diag::update(diag::usb, "claim failed");
         ESP_LOGE(kTag, "interface claim failed: %s", esp_err_to_name(claim_result));
         close_device_cleanly();
         return false;
@@ -252,6 +256,7 @@ bool Akp03eUsb::open_device(std::uint8_t address) {
         return false;
     }
 
+    diag::update(diag::usb, "initializing AKP03E");
     ESP_LOGI(kTag, "AKP03E opened address=%u interface=%u IN=0x%02x/%u OUT=0x%02x/%u",
              address, interface_.number, interface_.in_endpoint, interface_.in_mps,
              interface_.out_endpoint, interface_.out_mps);
@@ -311,6 +316,7 @@ void Akp03eUsb::begin_recovery(const char* reason) {
     if (state_ == State::Recovering || device_handle_ == nullptr) {
         return;
     }
+    diag::update(diag::usb, reason);
     ESP_LOGW(kTag, "recovering: %s", reason);
     state_ = State::Recovering;
     tx_sequence_.reset();
@@ -373,6 +379,7 @@ void Akp03eUsb::complete_job(const akp03e::TxCompletion& completion) {
         break;
     case akp03e::TxKind::Image:
         surface_.mark_image_applied(completion.key, completion.generation);
+        ++diag::sent;
         ESP_LOGD(kTag, "sent key %u", static_cast<unsigned>(completion.key));
         break;
     }
@@ -382,6 +389,7 @@ void Akp03eUsb::enter_ready() {
     state_ = State::Ready;
     // Initialization already applied brightness; replay only cached images.
     surface_.invalidate_images();
+    diag::update(diag::usb, "AKP03E ready");
     ESP_LOGI(kTag, "AKP03E ready");
 }
 

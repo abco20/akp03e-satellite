@@ -41,3 +41,32 @@ firmware connects to Companion.
 ## License
 
 MIT
+
+## LAN diagnostics and OTA
+
+On a trusted LAN, open `http://<device-ip>/` for a snapshot of recent startup
+events, USB and Companion state, and image counters. Refresh to update. This
+read-only page is unauthenticated. The station broadcasts `AKP03E Satellite`
+to UDP port 41622 on IP acquisition. The sender address is the device IP.
+
+The two-slot 4 MB partition table requires an initial full serial flash.
+The NVS location is unchanged. Before building, generate a unique signing key
+once per installation if you want OTA. Keep the existing key for later builds.
+
+```sh
+test ! -e ota.key && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out ota.key
+openssl pkey -in ota.key -pubout -out main/ota_public.pem
+```
+
+Back up the private key securely. Both files are ignored by Git. Reconfigure
+after changing the public key. Without the public key the OTA routes are
+disabled. For subsequent application updates with the same partition layout,
+build with the same public key and run:
+
+```sh
+python3 tools/ota.py <device-ip> build/akp03e_satellite.bin
+```
+
+The client signs a one-time challenge and the application digest. HTTP traffic
+is unencrypted. Check the status page after the restart. Keep serial access
+available for recovery as automatic rollback is not enabled.

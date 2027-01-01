@@ -1,3 +1,5 @@
+#include "diagnostics.hpp"
+void start_diagnostics();
 #include <memory>
 #include <utility>
 
@@ -17,6 +19,7 @@ constexpr char kTag[] = "app";
 }
 
 extern "C" void app_main() {
+    diag::record("app started");
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -48,6 +51,7 @@ extern "C" void app_main() {
 
     ESP_LOGI(kTag, "starting Wi-Fi");
     ESP_ERROR_CHECK(wifi.start(config.wifi_ssid, config.wifi_password));
+    start_diagnostics();
 
     ESP_LOGI(kTag, "starting USB host and AKP03E client");
     ESP_ERROR_CHECK(usb.start());
