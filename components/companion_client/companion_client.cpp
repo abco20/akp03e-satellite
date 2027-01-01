@@ -1,3 +1,4 @@
+#include "diagnostics.hpp"
 #include "companion_client.hpp"
 
 #include <algorithm>
@@ -77,6 +78,7 @@ void CompanionClient::run() {
     std::uint32_t backoff_ms = 1000;
     while (true) {
         xEventGroupWaitBits(wifi_.events(), WifiManager::kConnectedBit, pdFALSE, pdTRUE, portMAX_DELAY);
+        diag::update(diag::companion, "Wi-Fi up, connecting");
         const int fd = connect_socket();
         if (fd < 0) {
             vTaskDelay(pdMS_TO_TICKS(backoff_ms));
@@ -86,7 +88,9 @@ void CompanionClient::run() {
 
         ESP_LOGI(kTag, "connected to %s:%u", host_.c_str(), port_);
         backoff_ms = 1000;
+        diag::update(diag::companion, "TCP connected");
         session(fd);
+        diag::update(diag::companion, "session ended");
         shutdown(fd, SHUT_RDWR);
         close(fd);
         ESP_LOGW(kTag, "session ended");
@@ -251,6 +255,7 @@ bool CompanionClient::process_line(int socket_fd, std::string_view line, bool& r
     }
     if (message->command == "ADD-DEVICE" && line.find(" OK") != std::string_view::npos) {
         registered = true;
+        diag::update(diag::companion, "registered");
         ESP_LOGI(kTag, "surface registered");
         return true;
     }
@@ -297,7 +302,9 @@ void CompanionClient::process_key_state(const companion::Message& message) {
         return;
     }
     encode_buffer_.key = *key;
+    ++diag::received;
     if (!encoder_.encode_companion_rgb_base64(*bitmap, encode_buffer_)) {
+        ++diag::failed;
         return;
     }
     surface_.set_image(

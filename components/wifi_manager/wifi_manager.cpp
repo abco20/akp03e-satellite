@@ -1,3 +1,5 @@
+#include "lwip/sockets.h"
+#include <unistd.h>
 #include "wifi_manager.hpp"
 
 #include <cstring>
@@ -66,5 +68,17 @@ void WifiManager::event_handler(void* arg, esp_event_base_t event_base, std::int
     } else if (event_base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
         xEventGroupSetBits(self->events_, kConnectedBit);
         ESP_LOGI(kTag, "IP acquired");
+        const int fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (fd >= 0) {
+            int enabled = 1;
+            setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &enabled, sizeof(enabled));
+            sockaddr_in dest{};
+            dest.sin_family = AF_INET;
+            dest.sin_port = htons(41622);
+            dest.sin_addr.s_addr = INADDR_BROADCAST;
+            constexpr char notice[] = "AKP03E Satellite";
+            sendto(fd, notice, sizeof(notice) - 1, 0, reinterpret_cast<sockaddr*>(&dest), sizeof(dest));
+            close(fd);
+        }
     }
 }
